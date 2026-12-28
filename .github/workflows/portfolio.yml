@@ -1,0 +1,115 @@
+name: Portfolio CI and Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check JavaScript syntax
+        run: node --check script.js
+      - name: Prepare public files and check links
+        shell: python
+        run: |
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, unquote
+          from shutil import copyfile
+
+          site = Path('_site')
+          site.mkdir()
+          for name in ['index.html', 'style.css', 'script.js',
+                       'Karthik-Marpu-Resume.pdf', 'karthik-photo.png']:
+              if not Path(name).stat().st_size:
+                  raise ValueError(f'Empty file: {name}')
+              copyfile(name, site / name)
+
+          ids, links = set(), []
+          class Page(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  for key, value in attrs:
+                      if key == 'id':
+                          if value in ids:
+                              raise ValueError(f'Duplicate ID: {value}')
+                          ids.add(value)
+                      if key in ('href', 'src'):
+                          links.append(value)
+
+          html = (site / 'index.html').read_text(encoding='utf-8')
+          if any(line.startswith(('<<<<<<<', '=======', '>>>>>>>')) for line in html.splitlines()):
+              raise ValueError('Unresolved merge conflict in index.html')
+          page = Page()
+          page.feed(html)
+          page.close()
+          for link in links:
+              url = urlsplit(link)
+              if url.scheme or url.netloc:
+                  continue
+              target = (site / (unquote(url.path).lstrip('/') or 'index.html')).resolve()
+              if target.parent != site.resolve() or not target.is_file():
+                  raise ValueError(f'Missing local file: {link}')
+              if target.name == 'index.html' and url.fragment and unquote(url.fragment) not in ids:
+                  raise ValueError(f'Missing section: {link}')
+      - name: Test desktop and mobile in Chromium
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import { pathToFileURL } from 'node:url';
+          import assert from 'node:assert/strict';
+          const browser = await chromium.launch();
+          try {
+            for (const width of [1440, 390]) {
+              const page = await browser.newPage({ viewport: { width, height: 850 } });
+              const errors = [];
+              page.on('pageerror', error => errors.push(error.message));
+              await page.goto(pathToFileURL('_site/index.html').href);
+              assert(await page.locator('#home').isVisible());
+              assert(await page.evaluate(() => document.styleSheets.length > 0 &&
+                Array.from(document.images).every(img => img.naturalWidth > 0)));
+              if (width === 390) {
+                await page.click('#menuToggle');
+                assert.equal(await page.getAttribute('#menuToggle', 'aria-expanded'), 'true');
+                await page.click('#navLinks a[href="#projects"]');
+                assert.equal(await page.getAttribute('#menuToggle', 'aria-expanded'), 'false');
+              }
+              assert.deepEqual(errors, []);
+              await page.close();
+            }
+          } finally {
+            await browser.close();
+          }
+          JS
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
