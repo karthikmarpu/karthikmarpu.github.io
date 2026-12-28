@@ -357,6 +357,8 @@ h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; line-height: 1.2; }
   position: relative;
 }
 .art-employee { background: linear-gradient(135deg, #211b42, #171a32 65%, #222448); }
+.art-rag { background: linear-gradient(135deg, #251d46, #181e38 70%, #1e2747); }
+.art-agent { background: linear-gradient(135deg, #1d2945, #1a2138 70%, #2b2148); }
 .art-student { background: linear-gradient(135deg, #172e3c, #171d35 70%, #272043); }
 .art-health { background: linear-gradient(135deg, #26352e, #17252c 65%, #272043); }
 
@@ -369,6 +371,31 @@ h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; line-height: 1.2; }
 .mini-line.wide { width: 70%; background: #c1b1ff; }
 .mini-table { display: flex; gap: 6px; margin-top: 8px; }
 .mini-table i { height: 8px; flex: 1; background: #383052; border-radius: 2px; }
+
+.rag-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 2vw, 14px);
+  width: 100%;
+  margin: 18px auto;
+}
+.rag-node {
+  min-width: 72px;
+  padding: 9px 10px;
+  text-align: center;
+  border: 1px solid rgba(167,139,250,.35);
+  border-radius: 9px;
+  background: rgba(167,139,250,.10);
+  color: #ddd4ff;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .7px;
+}
+.rag-arrow {
+  color: #9d8be8;
+  font-size: 1.15rem;
+}
 
 .chart-art { height: 125px; display: flex; align-items: end; justify-content: center; }
 .chart-bars { display: flex; align-items: end; gap: 13px; height: 100px; }
