@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Check JavaScript syntax
@@ -61,20 +61,26 @@ jobs:
                   raise ValueError(f'Missing local file: {link}')
               if target.name == 'index.html' and url.fragment and unquote(url.fragment) not in ids:
                   raise ValueError(f'Missing section: {link}')
-      - name: Test desktop and mobile in Chromium
+      - name: Prepare browser tests
         run: |
-          npm install --no-save --ignore-scripts playwright@1.56.1
-          npx playwright install --with-deps chromium
+          google-chrome --version
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+      - name: Test desktop and mobile in Chrome
+        run: |
           node --input-type=module <<'JS'
-          import { chromium } from 'playwright';
+          import { chromium } from 'playwright-core';
           import { pathToFileURL } from 'node:url';
           import assert from 'node:assert/strict';
-          const browser = await chromium.launch();
+          const browser = await chromium.launch({ channel: 'chrome' });
           try {
             for (const width of [1440, 390]) {
               const page = await browser.newPage({ viewport: { width, height: 850 } });
+              console.log('Testing width', width);
               const errors = [];
+              page.setDefaultTimeout(10000);
+              page.on('requestfailed', req => console.error(req.url(), req.failure()));
               page.on('pageerror', error => errors.push(error.message));
+              await page.route(/^https?:/, route => route.abort());
               await page.goto(pathToFileURL('_site/index.html').href);
               assert(await page.locator('#home').isVisible());
               assert(await page.evaluate(() => document.styleSheets.length > 0 &&
@@ -88,6 +94,10 @@ jobs:
               assert.deepEqual(errors, []);
               await page.close();
             }
+          } catch (error) {
+            console.error(error);
+            console.error('::error::' + String(error).replaceAll('%', '%25').replaceAll('\n', '%0A'));
+            process.exitCode = 1;
           } finally {
             await browser.close();
           }
@@ -100,7 +110,7 @@ jobs:
   deploy:
     needs: check
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     concurrency:
       group: github-pages
       cancel-in-progress: false
